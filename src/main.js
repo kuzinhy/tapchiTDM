@@ -120,15 +120,42 @@ const searchIndex = new PdfSearchIndex();
 const ttsRates = [0.85, 1.0, 1.25];
 let ttsRateIdx = 1;
 
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 const voiceReader = new VoiceReader({
-  onStateChange: ({ speaking, paused, rate, page }) => {
+  onStateChange: ({ speaking, paused, rate, page, currentTime, duration, mode }) => {
     btnTts.classList.toggle('is-active', speaking);
     ttsBarEl.hidden = !speaking;
     ttsBarEl.classList.toggle('is-paused', paused);
     if (speaking) {
-      ttsStatusEl.textContent = paused ? `Tạm dừng • Trang ${page}` : `Đang đọc trang ${page}`;
+      const timeLabel = mode === 'audio' && duration > 0 ? ` • ${formatTime(currentTime)}/${formatTime(duration)}` : '';
+      const voiceTag = mode === 'audio' ? 'Giọng miền Nam' : 'Giọng trình duyệt';
+      ttsStatusEl.textContent = paused
+        ? `Tạm dừng • Trang ${page}${timeLabel}`
+        : `${voiceTag} • Trang ${page}${timeLabel}`;
       btnTtsPause.textContent = paused ? 'Tiếp tục' : 'Tạm dừng';
       btnTtsRate.textContent = `${rate.toFixed(2).replace(/\.00$/, '.0')}x`;
+    }
+  },
+  onPageEnded: (finishedPage) => {
+    // Auto-advance to the next readable page like a real audiobook
+    if (finishedPage < state.totalPages) {
+      let nextPage = finishedPage + 1;
+      // Skip image-only pages (31, 42) seamlessly
+      while (nextPage < state.totalPages && !voiceReader.hasStudioAudio(nextPage) && (nextPage === 31 || nextPage === 42)) {
+        nextPage++;
+      }
+      if (nextPage <= state.totalPages) {
+        goToPage(nextPage, true);
+        setTimeout(() => {
+          playCurrentPageAudio(nextPage);
+        }, 720);
+      }
     }
   },
 });
@@ -869,12 +896,24 @@ function openModal(modalEl) {
 }
 
 /* ================= TTS VOICE READER ================= */
-async function startOrStopTts() {
-  if (!voiceReader.supported) {
-    showToast('Trình duyệt hiện tại chưa hỗ trợ đọc giọng nói.');
-    return;
+async function playCurrentPageAudio(targetPage = state.currentPage) {
+  if (!state.pdfDoc) return;
+  try {
+    await voiceReader.loadManifest();
+    let fallbackText = '';
+    if (!voiceReader.hasStudioAudio(targetPage)) {
+      fallbackText = await searchIndex.ensurePageText(state.pdfDoc, targetPage);
+    }
+    const result = await voiceReader.playPage(targetPage, fallbackText);
+    if (!result.ok) {
+      showToast('Trang này chủ yếu là hình ảnh, không có đoạn văn bản để đọc.');
+    }
+  } catch {
+    showToast('Không thể phát âm thanh cho trang này.');
   }
+}
 
+async function startOrStopTts() {
   if (voiceReader.speaking) {
     voiceReader.stop();
     showToast('Đã dừng đọc giọng nói');
@@ -882,22 +921,8 @@ async function startOrStopTts() {
   }
 
   if (!state.pdfDoc) return;
-  showToast(`Đang chuẩn bị đọc trang ${state.currentPage}...`);
-
-  try {
-    let text = await searchIndex.ensurePageText(state.pdfDoc, state.currentPage);
-    if (!state.isPortraitMode && state.currentPage > 1 && state.currentPage < state.totalPages) {
-      const rightText = await searchIndex.ensurePageText(state.pdfDoc, state.currentPage + 1);
-      if (rightText) text = `${text}. ${rightText}`;
-    }
-
-    const ok = voiceReader.speak(text, state.currentPage);
-    if (!ok) {
-      showToast('Trang này chủ yếu là hình ảnh, không có đoạn văn bản để đọc.');
-    }
-  } catch {
-    showToast('Không thể trích xuất nội dung văn bản của trang này.');
-  }
+  showToast(`Đang mở giọng đọc miền Nam trang ${state.currentPage}...`);
+  await playCurrentPageAudio(state.currentPage);
 }
 
 /* ================= SHARE & QR MODAL ================= */
@@ -1040,9 +1065,9 @@ btnTtsRate.addEventListener('click', () => {
   ttsRateIdx = (ttsRateIdx + 1) % ttsRates.length;
   const nextRate = ttsRates[ttsRateIdx];
   voiceReader.setRate(nextRate);
-  if (voiceReader.speaking) {
+  if (voiceReader.speaking && voiceReader.mode === 'speech') {
     voiceReader.stop();
-    startOrStopTts();
+    playCurrentPageAudio(state.currentPage);
   }
 });
 

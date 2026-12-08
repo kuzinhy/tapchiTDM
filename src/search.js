@@ -1,5 +1,6 @@
 /**
- * Full-text Vietnamese PDF search engine with diacritic-insensitive matching.
+ * Full-text Vietnamese PDF search engine with diacritic-insensitive matching
+ * and coordinate-aware Vietnamese text reconstruction.
  */
 export function normalizeVietnamese(str) {
   return String(str || '')
@@ -10,9 +11,46 @@ export function normalizeVietnamese(str) {
     .toLowerCase();
 }
 
+export function reconstructPdfText(items) {
+  let out = '';
+  let prev = null;
+
+  for (const item of items) {
+    if (!('str' in item)) continue;
+    const s = item.str;
+    if (s === '') {
+      if (item.hasEOL && out && !out.endsWith(' ')) out += ' ';
+      continue;
+    }
+
+    if (prev && prev.transform && item.transform) {
+      const prevY = prev.transform[5];
+      const currY = item.transform[5];
+      const fontSize = Math.abs(item.transform[0]) || 12;
+      const sameLine = Math.abs(currY - prevY) < fontSize * 0.55;
+
+      if (!sameLine) {
+        if (!out.endsWith(' ') && !out.endsWith('-')) out += ' ';
+      } else {
+        const prevEnd = prev.transform[4] + (prev.width || 0);
+        const gap = item.transform[4] - prevEnd;
+        if (gap > fontSize * 0.18 && !out.endsWith(' ') && !s.startsWith(' ')) {
+          out += ' ';
+        }
+      }
+    }
+
+    out += s;
+    if (item.hasEOL && !out.endsWith(' ')) out += ' ';
+    prev = item;
+  }
+
+  return out.replace(/\s+/g, ' ').trim();
+}
+
 export class PdfSearchIndex {
   constructor() {
-    this.pages = new Map(); // pageNum -> { raw, normalized }
+    this.pages = new Map();
     this.indexing = false;
     this.indexedCount = 0;
     this.totalPages = 0;
@@ -24,11 +62,7 @@ export class PdfSearchIndex {
     }
     const page = await pdfDoc.getPage(pageNum);
     const content = await page.getTextContent();
-    const raw = content.items
-      .map((item) => ('str' in item ? item.str : ''))
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const raw = reconstructPdfText(content.items);
 
     this.pages.set(pageNum, {
       raw,
@@ -52,7 +86,6 @@ export class PdfSearchIndex {
         if (!this.pages.has(i)) {
           await this.ensurePageText(pdfDoc, i);
           onProgress?.(this.pages.size, this.totalPages);
-          // Yield to UI thread so page flipping stays 60fps
           if (i % 4 === 0) {
             await new Promise((r) => setTimeout(r, 12));
           }
@@ -78,7 +111,6 @@ export class PdfSearchIndex {
       const idx = entry.normalized.indexOf(normQuery);
       if (idx === -1) continue;
 
-      // Count occurrences on this page
       let count = 0;
       let cursor = 0;
       while (true) {
@@ -88,7 +120,6 @@ export class PdfSearchIndex {
         cursor = found + normQuery.length;
       }
 
-      // Extract readable snippet around first match
       const start = Math.max(0, idx - 46);
       const end = Math.min(entry.raw.length, idx + clean.length + 74);
       const prefix = start > 0 ? '…' : '';

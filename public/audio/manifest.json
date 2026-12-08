@@ -1,0 +1,11 @@
+{
+  "engine": "VieNeu-TTS v3 Turbo",
+  "voice": "⭐ Thùy Dung — Nữ · Nam · Phong cách tin tức",
+  "region": "Miền Nam",
+  "pages": {
+    "1": "page-01.mp3",
+    "2": "page-02.mp3",
+    "3": "page-03.mp3",
+    "4": "page-04.mp3"
+  }
+}
