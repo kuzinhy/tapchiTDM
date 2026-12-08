@@ -4,23 +4,39 @@ import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { TOC_ITEMS, getSectionForPage } from './toc.js';
 import { playPageFlipSound } from './sound.js';
+import { PdfSearchIndex } from './search.js';
+import { VoiceReader } from './tts.js';
+import { renderShareQr, downloadQrCanvas } from './share.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 const PDF_URL = './tap-san-tdm-2026.pdf';
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 2.4;
+const MAX_ZOOM = 2.5;
 const ZOOM_STEP = 0.25;
+const THEMES = ['light', 'sepia', 'dark'];
+const THEME_LABELS = {
+  light: 'Chế độ Sáng thanh lịch',
+  sepia: 'Chế độ Giấy ấm dịu mắt',
+  dark: 'Chế độ Đêm sâu tập trung',
+};
+const STORAGE_KEYS = {
+  theme: 'tdm-flipbook-theme-v2',
+  lastPage: 'tdm-flipbook-last-page',
+  bookmarks: 'tdm-flipbook-bookmarks',
+};
 
 // DOM references
-const stageEl = document.getElementById('stage');
 const bookViewportEl = document.getElementById('book-viewport');
 const zoomLayerEl = document.getElementById('zoom-layer');
+const bookFrameEl = document.getElementById('book-frame');
 const flipbookContainerEl = document.getElementById('flipbook-container');
 const loaderEl = document.getElementById('loader');
 const loaderBarEl = document.getElementById('loader-bar');
 const loaderStatusEl = document.getElementById('loader-status');
 const sectionTitleEl = document.getElementById('section-title-text');
+const readingPctEl = document.getElementById('reading-pct');
+const readingProgressFillEl = document.getElementById('reading-progress-fill');
 const gestureHintEl = document.getElementById('gesture-hint');
 const toastEl = document.getElementById('toast');
 
@@ -37,17 +53,36 @@ const navPrevSide = document.getElementById('nav-prev-side');
 const navNextSide = document.getElementById('nav-next-side');
 const btnZoomIn = document.getElementById('btn-zoom-in');
 const btnZoomOut = document.getElementById('btn-zoom-out');
+const btnLayoutMode = document.getElementById('btn-layout-mode');
 const btnSound = document.getElementById('btn-sound');
 const btnAutoplay = document.getElementById('btn-autoplay');
 const btnTheme = document.getElementById('btn-theme');
+const btnZen = document.getElementById('btn-zen');
+const btnExitZen = document.getElementById('btn-exit-zen');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnShare = document.getElementById('btn-share');
+const btnBookmark = document.getElementById('btn-bookmark');
+const btnTts = document.getElementById('btn-tts');
+const btnShortcuts = document.getElementById('btn-shortcuts');
 
+// Drawers & tabs
 const btnToc = document.getElementById('btn-toc');
+const btnSearchOpen = document.getElementById('btn-search-open');
 const btnCloseToc = document.getElementById('btn-close-toc');
 const tocDrawerEl = document.getElementById('toc-drawer');
 const tocListEl = document.getElementById('toc-list');
 const tocSearchEl = document.getElementById('toc-search');
+const fulltextSearchEl = document.getElementById('fulltext-search');
+const searchStatusEl = document.getElementById('search-status');
+const searchResultsEl = document.getElementById('search-results');
+const bookmarksListEl = document.getElementById('bookmarks-list');
+const bookmarkCountEl = document.getElementById('bookmark-count');
+const drawerTabs = document.querySelectorAll('.drawer-tab');
+const drawerPanels = {
+  toc: document.getElementById('panel-toc'),
+  search: document.getElementById('panel-search'),
+  bookmarks: document.getElementById('panel-bookmarks'),
+};
 
 const btnThumbs = document.getElementById('btn-thumbs');
 const btnCloseThumbs = document.getElementById('btn-close-thumbs');
@@ -55,6 +90,48 @@ const thumbsDrawerEl = document.getElementById('thumbs-drawer');
 const thumbsGridEl = document.getElementById('thumbs-grid');
 const thumbsSubtitleEl = document.getElementById('thumbs-subtitle');
 const drawerBackdropEl = document.getElementById('drawer-backdrop');
+
+// Modals & floating bars
+const shareModalEl = document.getElementById('share-modal');
+const btnCloseShare = document.getElementById('btn-close-share');
+const shareQrCanvas = document.getElementById('share-qr-canvas');
+const shareQrCaptionEl = document.getElementById('share-qr-caption');
+const shareUrlInputEl = document.getElementById('share-url-input');
+const btnCopyUrl = document.getElementById('btn-copy-url');
+const btnDownloadQr = document.getElementById('btn-download-qr');
+const btnNativeShare = document.getElementById('btn-native-share');
+
+const shortcutsModalEl = document.getElementById('shortcuts-modal');
+const btnCloseShortcuts = document.getElementById('btn-close-shortcuts');
+
+const resumeBannerEl = document.getElementById('resume-banner');
+const resumeTextEl = document.getElementById('resume-text');
+const btnResumeGo = document.getElementById('btn-resume-go');
+const btnResumeDismiss = document.getElementById('btn-resume-dismiss');
+
+const ttsBarEl = document.getElementById('tts-bar');
+const ttsStatusEl = document.getElementById('tts-status');
+const btnTtsPause = document.getElementById('btn-tts-pause');
+const btnTtsRate = document.getElementById('btn-tts-rate');
+const btnTtsStop = document.getElementById('btn-tts-stop');
+
+// Engines
+const searchIndex = new PdfSearchIndex();
+const ttsRates = [0.85, 1.0, 1.25];
+let ttsRateIdx = 1;
+
+const voiceReader = new VoiceReader({
+  onStateChange: ({ speaking, paused, rate, page }) => {
+    btnTts.classList.toggle('is-active', speaking);
+    ttsBarEl.hidden = !speaking;
+    ttsBarEl.classList.toggle('is-paused', paused);
+    if (speaking) {
+      ttsStatusEl.textContent = paused ? `Tạm dừng • Trang ${page}` : `Đang đọc trang ${page}`;
+      btnTtsPause.textContent = paused ? 'Tiếp tục' : 'Tạm dừng';
+      btnTtsRate.textContent = `${rate.toFixed(2).replace(/\.00$/, '.0')}x`;
+    }
+  },
+});
 
 // Application state
 const state = {
@@ -71,14 +148,17 @@ const state = {
   isPanning: false,
   panStartX: 0,
   panStartY: 0,
-  renderedPages: new Set(),
+  renderedScale: new Map(), // pageNum -> rendered target height
   renderingPages: new Set(),
   renderedThumbs: new Set(),
   pageElements: [],
   thumbObserver: null,
   isPortraitMode: false,
+  forceSinglePage: false,
+  bookmarks: new Set(),
   resizeTimer: null,
   toastTimer: null,
+  zoomRenderTimer: null,
 };
 
 function showToast(message) {
@@ -87,14 +167,33 @@ function showToast(message) {
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
     toastEl.classList.remove('is-visible');
-  }, 2400);
+  }, 2500);
+}
+
+function loadBookmarks() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.bookmarks) || '[]');
+    if (Array.isArray(raw)) {
+      state.bookmarks = new Set(raw.filter((n) => Number.isInteger(n) && n >= 1));
+    }
+  } catch {
+    state.bookmarks = new Set();
+  }
+}
+
+function saveBookmarks() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.bookmarks, JSON.stringify([...state.bookmarks].sort((a, b) => a - b)));
+  } catch {
+    // ignore
+  }
 }
 
 function getInitialPageFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = parseInt(params.get('page') || '', 10);
   if (Number.isFinite(raw) && raw >= 1) return raw;
-  return 1;
+  return null;
 }
 
 function syncUrlPage(pageNum) {
@@ -107,15 +206,20 @@ function syncUrlPage(pageNum) {
     }
     window.history.replaceState({}, '', url);
   } catch {
-    // Ignore history API restrictions
+    // ignore
+  }
+  try {
+    localStorage.setItem(STORAGE_KEYS.lastPage, String(pageNum));
+  } catch {
+    // ignore
   }
 }
 
 function computeBookDimensions() {
   const rect = bookViewportEl.getBoundingClientRect();
-  const availW = Math.max(280, rect.width - 12);
-  const availH = Math.max(360, rect.height - 12);
-  const isPortrait = window.innerWidth < 860 || availW < availH * 1.05;
+  const availW = Math.max(280, rect.width - 20);
+  const availH = Math.max(360, rect.height - 16);
+  const isPortrait = state.forceSinglePage || window.innerWidth < 860 || availW < availH * 1.05;
 
   let pageW;
   let pageH;
@@ -143,9 +247,16 @@ function computeBookDimensions() {
   };
 }
 
-async function renderPdfPage(pageNum, force = false) {
+async function renderPdfPage(pageNum, qualityBoost = 1) {
   if (!state.pdfDoc || pageNum < 1 || pageNum > state.totalPages) return;
-  if (!force && (state.renderedPages.has(pageNum) || state.renderingPages.has(pageNum))) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const desiredHeight = Math.round(
+    Math.max(880, Math.min(2200, window.innerHeight * dpr * 1.15 * qualityBoost))
+  );
+
+  const prevHeight = state.renderedScale.get(pageNum) || 0;
+  if (prevHeight >= desiredHeight * 0.94 || state.renderingPages.has(pageNum)) return;
 
   const pageEl = state.pageElements[pageNum - 1];
   if (!pageEl) return;
@@ -157,9 +268,7 @@ async function renderPdfPage(pageNum, force = false) {
   try {
     const page = await state.pdfDoc.getPage(pageNum);
     const baseViewport = page.getViewport({ scale: 1 });
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetDisplayHeight = Math.max(820, Math.min(1350, window.innerHeight * dpr * 1.15));
-    const scale = targetDisplayHeight / baseViewport.height;
+    const scale = desiredHeight / baseViewport.height;
     const viewport = page.getViewport({ scale });
 
     canvas.width = Math.floor(viewport.width);
@@ -169,12 +278,9 @@ async function renderPdfPage(pageNum, force = false) {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    await page.render({
-      canvasContext: ctx,
-      viewport,
-    }).promise;
+    await page.render({ canvasContext: ctx, viewport }).promise;
 
-    state.renderedPages.add(pageNum);
+    state.renderedScale.set(pageNum, desiredHeight);
     pageEl.classList.add('is-rendered');
   } catch (err) {
     console.error(`Lỗi render trang ${pageNum}:`, err);
@@ -183,7 +289,7 @@ async function renderPdfPage(pageNum, force = false) {
   }
 }
 
-async function renderAroundPage(centerPage) {
+async function renderAroundPage(centerPage, qualityBoost = 1) {
   const priority = [
     centerPage,
     centerPage + 1,
@@ -194,19 +300,19 @@ async function renderAroundPage(centerPage) {
   ].filter((p) => p >= 1 && p <= state.totalPages);
 
   for (const p of priority) {
-    await renderPdfPage(p);
+    await renderPdfPage(p, p === centerPage || p === centerPage + 1 ? qualityBoost : 1);
   }
 }
 
 function scheduleBackgroundPreload() {
   let nextPage = 1;
   const step = async () => {
-    while (nextPage <= state.totalPages && (state.renderedPages.has(nextPage) || state.renderingPages.has(nextPage))) {
+    while (nextPage <= state.totalPages && state.renderedScale.has(nextPage)) {
       nextPage++;
     }
     if (nextPage > state.totalPages) return;
 
-    await renderPdfPage(nextPage);
+    await renderPdfPage(nextPage, 1);
     nextPage++;
 
     if ('requestIdleCallback' in window) {
@@ -215,14 +321,13 @@ function scheduleBackgroundPreload() {
       setTimeout(step, 180);
     }
   };
-
-  setTimeout(step, 700);
+  setTimeout(step, 800);
 }
 
 function createBookDom() {
   flipbookContainerEl.innerHTML = '';
   state.pageElements = [];
-  state.renderedPages.clear();
+  state.renderedScale.clear();
   state.renderingPages.clear();
 
   for (let i = 1; i <= state.totalPages; i++) {
@@ -252,7 +357,7 @@ function initPageFlip(targetPage = 1) {
     try {
       state.pageFlip.destroy();
     } catch {
-      // Ignore cleanup errors
+      // ignore
     }
     state.pageFlip = null;
   }
@@ -261,6 +366,7 @@ function initPageFlip(targetPage = 1) {
 
   const { width, height, isPortrait } = computeBookDimensions();
   state.isPortraitMode = isPortrait;
+  btnLayoutMode.classList.toggle('is-active', state.forceSinglePage);
 
   const startIndex = Math.max(0, Math.min(state.totalPages - 1, targetPage - 1));
 
@@ -269,14 +375,14 @@ function initPageFlip(targetPage = 1) {
     height,
     size: 'fixed',
     minWidth: 220,
-    maxWidth: 1100,
+    maxWidth: 1150,
     minHeight: 310,
-    maxHeight: 1500,
+    maxHeight: 1550,
     maxShadowOpacity: 0.45,
     showCover: true,
     usePortrait: isPortrait,
     mobileScrollSupport: false,
-    flippingTime: 650,
+    flippingTime: 620,
     startPage: startIndex,
     drawShadow: true,
     autoSize: false,
@@ -292,8 +398,11 @@ function initPageFlip(targetPage = 1) {
     if (state.soundEnabled) {
       playPageFlipSound();
     }
+    if (voiceReader.speaking) {
+      voiceReader.stop();
+    }
     updatePageUi(pageNum);
-    renderAroundPage(pageNum);
+    renderAroundPage(pageNum, state.zoom >= 1.5 ? 1.6 : 1);
   });
 
   state.currentPage = startIndex + 1;
@@ -302,10 +411,20 @@ function initPageFlip(targetPage = 1) {
   scheduleBackgroundPreload();
 }
 
+function updateBookStackEdges(pageNum) {
+  const showSpreadStacks = !state.isPortraitMode && pageNum > 1 && pageNum < state.totalPages;
+  bookFrameEl.classList.toggle('has-left-stack', showSpreadStacks && pageNum > 2);
+  bookFrameEl.classList.toggle('has-right-stack', showSpreadStacks && pageNum < state.totalPages - 1);
+}
+
 function updatePageUi(pageNum) {
   pageInputEl.value = String(pageNum);
   pageSliderEl.value = String(pageNum);
   pageTotalEl.textContent = String(state.totalPages);
+
+  const pct = Math.max(1, Math.min(100, Math.round((pageNum / Math.max(1, state.totalPages)) * 100)));
+  readingPctEl.textContent = `${pct}%`;
+  readingProgressFillEl.style.width = `${pct}%`;
 
   const isFirst = pageNum <= 1;
   const isLast = pageNum >= state.totalPages;
@@ -318,15 +437,22 @@ function updatePageUi(pageNum) {
   btnLast.disabled = isLast;
   navNextSide.disabled = isLast;
 
+  updateBookStackEdges(pageNum);
+
   const section = getSectionForPage(pageNum);
   if (section) {
     sectionTitleEl.textContent = section.title;
   }
 
+  // Bookmark button state
+  const isMarked = state.bookmarks.has(pageNum);
+  btnBookmark.classList.toggle('is-bookmarked', isMarked);
+  btnBookmark.setAttribute('aria-pressed', String(isMarked));
+
   // Highlight active TOC item
   tocListEl.querySelectorAll('.toc-item').forEach((btn) => {
     const itemPage = Number(btn.dataset.page);
-    btn.classList.toggle('is-active', section && itemPage === section.page);
+    btn.classList.toggle('is-active', Boolean(section && itemPage === section.page));
   });
 
   // Highlight active thumbnail
@@ -356,13 +482,12 @@ function goToPage(pageNum, animate = true) {
   }
 }
 
-/* ================= ZOOM & PAN ================= */
+/* ================= ZOOM & PAN + ULTRA-HD RE-RENDER ================= */
 function applyZoomTransform() {
   zoomLayerEl.style.transform = `translate3d(${state.panX}px, ${state.panY}px, 0) scale(${state.zoom})`;
   zoomResetBtn.textContent = `${Math.round(state.zoom * 100)}%`;
   const zoomed = state.zoom > 1.01;
   bookViewportEl.classList.toggle('is-zoomed', zoomed);
-  // Prevent accidental flips while panning in zoomed mode
   flipbookContainerEl.style.pointerEvents = zoomed ? 'none' : 'auto';
 }
 
@@ -375,6 +500,14 @@ function setZoom(nextZoom) {
     state.panY = 0;
   }
   applyZoomTransform();
+
+  // Re-render current visible pages at Ultra-HD sharpness when zoomed in
+  if (state.zoom >= 1.45) {
+    clearTimeout(state.zoomRenderTimer);
+    state.zoomRenderTimer = setTimeout(() => {
+      renderAroundPage(state.currentPage, 1.75);
+    }, 220);
+  }
 }
 
 bookViewportEl.addEventListener('pointerdown', (e) => {
@@ -407,13 +540,36 @@ bookViewportEl.addEventListener(
   (e) => {
     if (!e.ctrlKey && state.zoom <= 1.01) return;
     e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.15 : -0.15;
+    const delta = e.deltaY < 0 ? 0.16 : -0.16;
     setZoom(state.zoom + delta);
   },
   { passive: false }
 );
 
-/* ================= TOC & THUMBNAILS ================= */
+/* ================= TOC, FULL-TEXT SEARCH & BOOKMARKS ================= */
+function switchDrawerTab(tabName) {
+  drawerTabs.forEach((t) => {
+    const active = t.dataset.tab === tabName;
+    t.classList.toggle('is-active', active);
+    t.setAttribute('aria-selected', String(active));
+  });
+
+  Object.entries(drawerPanels).forEach(([key, el]) => {
+    el.classList.toggle('is-active', key === tabName);
+  });
+
+  if (tabName === 'search') {
+    setTimeout(() => fulltextSearchEl.focus(), 120);
+    ensureSearchIndexed();
+  } else if (tabName === 'bookmarks') {
+    renderBookmarksList();
+  }
+}
+
+drawerTabs.forEach((tab) => {
+  tab.addEventListener('click', () => switchDrawerTab(tab.dataset.tab));
+});
+
 function buildToc(filterText = '') {
   const query = filterText.trim().toLowerCase();
   const filtered = TOC_ITEMS.filter(
@@ -458,7 +614,7 @@ function buildToc(filterText = '') {
     `;
 
     btn.addEventListener('click', () => {
-      closeDrawers();
+      closeAllOverlays();
       setZoom(1);
       goToPage(item.page, false);
     });
@@ -467,6 +623,136 @@ function buildToc(filterText = '') {
   }
 }
 
+async function ensureSearchIndexed() {
+  if (!state.pdfDoc) return;
+  if (searchIndex.indexedCount >= state.totalPages && state.totalPages > 0) return;
+
+  searchStatusEl.textContent = `Đang lập chỉ mục văn bản (0/${state.totalPages} trang)...`;
+  await searchIndex.buildIndex(state.pdfDoc, (done, total) => {
+    if (done < total) {
+      searchStatusEl.textContent = `Đang lập chỉ mục toàn văn (${done}/${total} trang)...`;
+    } else if (fulltextSearchEl.value.trim().length < 2) {
+      searchStatusEl.textContent = `Đã sẵn sàng tìm kiếm trên toàn bộ ${total} trang.`;
+    }
+  });
+
+  if (fulltextSearchEl.value.trim().length >= 2) {
+    runFullTextSearch(fulltextSearchEl.value);
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function runFullTextSearch(query) {
+  const q = query.trim();
+  searchResultsEl.innerHTML = '';
+
+  if (q.length < 2) {
+    searchStatusEl.textContent =
+      searchIndex.indexedCount >= state.totalPages
+        ? `Đã sẵn sàng tìm kiếm trên toàn bộ ${state.totalPages} trang.`
+        : 'Nhập tối thiểu 2 ký tự để tìm trong toàn bộ Tập san.';
+    return;
+  }
+
+  const hits = searchIndex.search(q);
+  if (hits.length === 0) {
+    searchStatusEl.textContent = `Không tìm thấy kết quả nào cho “${q}”.`;
+    searchResultsEl.innerHTML = `<div class="toc-empty">Thử từ khóa ngắn gọn hơn (ví dụ: <strong>hạnh phúc</strong>, <strong>1022</strong>, <strong>đối thoại</strong>, <strong>Miếu Bà</strong>).</div>`;
+    return;
+  }
+
+  searchStatusEl.textContent = `Tìm thấy ${hits.length} trang chứa từ khóa “${q}”.`;
+
+  for (const hit of hits) {
+    const sec = getSectionForPage(hit.page);
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'search-result-card';
+    card.innerHTML = `
+      <div class="search-result-head">
+        <span>Trang ${hit.page} • ${sec ? sec.badge : ''}</span>
+        <span>${hit.count} kết quả</span>
+      </div>
+      <div class="search-result-snippet">
+        ${escapeHtml(hit.prefix)}${escapeHtml(hit.before)}<mark>${escapeHtml(hit.match)}</mark>${escapeHtml(hit.after)}${escapeHtml(hit.suffix)}
+      </div>
+    `;
+    card.addEventListener('click', () => {
+      closeAllOverlays();
+      setZoom(1);
+      goToPage(hit.page, false);
+      showToast(`Đã chuyển đến trang ${hit.page}`);
+    });
+    searchResultsEl.appendChild(card);
+  }
+}
+
+function renderBookmarksList() {
+  const sorted = [...state.bookmarks].sort((a, b) => a - b);
+  bookmarkCountEl.textContent = String(sorted.length);
+  bookmarksListEl.innerHTML = '';
+
+  if (sorted.length === 0) {
+    bookmarksListEl.innerHTML = `
+      <div class="toc-empty">
+        Chưa có trang nào được đánh dấu.<br />
+        Nhấn biểu tượng <strong>Đánh dấu</strong> trên thanh trên cùng (hoặc phím <strong>B</strong>) để lưu lại trang yêu thích.
+      </div>
+    `;
+    return;
+  }
+
+  for (const pageNum of sorted) {
+    const sec = getSectionForPage(pageNum);
+    const row = document.createElement('div');
+    row.className = 'bookmark-row';
+    row.innerHTML = `
+      <button type="button" class="bookmark-go">
+        <strong>Trang ${pageNum}</strong>
+        <span>${sec ? sec.title : 'Tập san Thủ Dầu Một 2026'}</span>
+      </button>
+      <button type="button" class="bookmark-del" title="Bỏ đánh dấu" aria-label="Bỏ đánh dấu trang ${pageNum}">×</button>
+    `;
+
+    row.querySelector('.bookmark-go').addEventListener('click', () => {
+      closeAllOverlays();
+      setZoom(1);
+      goToPage(pageNum, false);
+    });
+
+    row.querySelector('.bookmark-del').addEventListener('click', () => {
+      state.bookmarks.delete(pageNum);
+      saveBookmarks();
+      renderBookmarksList();
+      updatePageUi(state.currentPage);
+      showToast(`Đã bỏ đánh dấu trang ${pageNum}`);
+    });
+
+    bookmarksListEl.appendChild(row);
+  }
+}
+
+function toggleBookmarkCurrentPage() {
+  const p = state.currentPage;
+  if (state.bookmarks.has(p)) {
+    state.bookmarks.delete(p);
+    showToast(`Đã bỏ đánh dấu trang ${p}`);
+  } else {
+    state.bookmarks.add(p);
+    showToast(`Đã đánh dấu trang ${p}`);
+  }
+  saveBookmarks();
+  renderBookmarksList();
+  updatePageUi(p);
+}
+
+/* ================= THUMBNAILS ================= */
 async function renderThumb(pageNum, canvas) {
   if (!state.pdfDoc || state.renderedThumbs.has(pageNum)) return;
   state.renderedThumbs.add(pageNum);
@@ -532,7 +818,7 @@ function buildThumbnails() {
     card.appendChild(label);
 
     card.addEventListener('click', () => {
-      closeDrawers();
+      closeAllOverlays();
       setZoom(1);
       goToPage(i, false);
     });
@@ -542,9 +828,29 @@ function buildThumbnails() {
   }
 }
 
-/* ================= DRAWER MANAGEMENT ================= */
+/* ================= OVERLAYS (DRAWERS & MODALS) ================= */
+function closeAllOverlays() {
+  tocDrawerEl.classList.remove('is-open');
+  tocDrawerEl.setAttribute('aria-hidden', 'true');
+  thumbsDrawerEl.classList.remove('is-open');
+  thumbsDrawerEl.setAttribute('aria-hidden', 'true');
+  shareModalEl.hidden = true;
+  shortcutsModalEl.hidden = true;
+  drawerBackdropEl.classList.remove('is-open');
+  setTimeout(() => {
+    const anyOpen =
+      tocDrawerEl.classList.contains('is-open') ||
+      thumbsDrawerEl.classList.contains('is-open') ||
+      !shareModalEl.hidden ||
+      !shortcutsModalEl.hidden;
+    if (!anyOpen) {
+      drawerBackdropEl.hidden = true;
+    }
+  }, 240);
+}
+
 function openDrawer(drawerEl) {
-  closeDrawers();
+  closeAllOverlays();
   drawerBackdropEl.hidden = false;
   requestAnimationFrame(() => {
     drawerBackdropEl.classList.add('is-open');
@@ -553,20 +859,64 @@ function openDrawer(drawerEl) {
   });
 }
 
-function closeDrawers() {
-  tocDrawerEl.classList.remove('is-open');
-  tocDrawerEl.setAttribute('aria-hidden', 'true');
-  thumbsDrawerEl.classList.remove('is-open');
-  thumbsDrawerEl.setAttribute('aria-hidden', 'true');
-  drawerBackdropEl.classList.remove('is-open');
-  setTimeout(() => {
-    if (!tocDrawerEl.classList.contains('is-open') && !thumbsDrawerEl.classList.contains('is-open')) {
-      drawerBackdropEl.hidden = true;
-    }
-  }, 240);
+function openModal(modalEl) {
+  closeAllOverlays();
+  drawerBackdropEl.hidden = false;
+  modalEl.hidden = false;
+  requestAnimationFrame(() => {
+    drawerBackdropEl.classList.add('is-open');
+  });
 }
 
-/* ================= AUTOPLAY ================= */
+/* ================= TTS VOICE READER ================= */
+async function startOrStopTts() {
+  if (!voiceReader.supported) {
+    showToast('Trình duyệt hiện tại chưa hỗ trợ đọc giọng nói.');
+    return;
+  }
+
+  if (voiceReader.speaking) {
+    voiceReader.stop();
+    showToast('Đã dừng đọc giọng nói');
+    return;
+  }
+
+  if (!state.pdfDoc) return;
+  showToast(`Đang chuẩn bị đọc trang ${state.currentPage}...`);
+
+  try {
+    let text = await searchIndex.ensurePageText(state.pdfDoc, state.currentPage);
+    if (!state.isPortraitMode && state.currentPage > 1 && state.currentPage < state.totalPages) {
+      const rightText = await searchIndex.ensurePageText(state.pdfDoc, state.currentPage + 1);
+      if (rightText) text = `${text}. ${rightText}`;
+    }
+
+    const ok = voiceReader.speak(text, state.currentPage);
+    if (!ok) {
+      showToast('Trang này chủ yếu là hình ảnh, không có đoạn văn bản để đọc.');
+    }
+  } catch {
+    showToast('Không thể trích xuất nội dung văn bản của trang này.');
+  }
+}
+
+/* ================= SHARE & QR MODAL ================= */
+async function openShareModal() {
+  const shareUrl = window.location.href;
+  const sec = getSectionForPage(state.currentPage);
+  shareUrlInputEl.value = shareUrl;
+  shareQrCaptionEl.textContent = `Trang ${state.currentPage} • ${sec ? sec.title : 'Tập san Thủ Dầu Một 2026'}`;
+  btnNativeShare.hidden = typeof navigator.share !== 'function';
+
+  openModal(shareModalEl);
+  try {
+    await renderShareQr(shareQrCanvas, shareUrl);
+  } catch (err) {
+    console.error('Lỗi tạo mã QR:', err);
+  }
+}
+
+/* ================= AUTOPLAY & ZEN ================= */
 function stopAutoplay() {
   if (state.autoplayTimer) {
     clearInterval(state.autoplayTimer);
@@ -596,6 +946,12 @@ function toggleAutoplay() {
     }
     state.pageFlip.flipNext();
   }, 5000);
+}
+
+function toggleZenMode() {
+  const isZen = document.body.classList.toggle('is-zen');
+  showToast(isZen ? 'Chế độ đọc tập trung • Nhấn Z để hiện lại thanh công cụ' : 'Đã hiện lại thanh công cụ');
+  setTimeout(handleResize, 260);
 }
 
 /* ================= EVENT LISTENERS ================= */
@@ -640,9 +996,7 @@ pageInputEl.addEventListener('change', () => {
 });
 
 pageInputEl.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    pageInputEl.blur();
-  }
+  if (e.key === 'Enter') pageInputEl.blur();
 });
 
 pageSliderEl.addEventListener('input', () => {
@@ -662,6 +1016,13 @@ btnZoomIn.addEventListener('click', () => setZoom(state.zoom + ZOOM_STEP));
 btnZoomOut.addEventListener('click', () => setZoom(state.zoom - ZOOM_STEP));
 zoomResetBtn.addEventListener('click', () => setZoom(1));
 
+btnLayoutMode.addEventListener('click', () => {
+  state.forceSinglePage = !state.forceSinglePage;
+  setZoom(1);
+  initPageFlip(state.currentPage);
+  showToast(state.forceSinglePage ? 'Chế độ xem 1 trang phóng lớn' : 'Chế độ mở đôi 2 trang');
+});
+
 btnSound.addEventListener('click', () => {
   state.soundEnabled = !state.soundEnabled;
   btnSound.classList.toggle('is-active', state.soundEnabled);
@@ -670,31 +1031,95 @@ btnSound.addEventListener('click', () => {
 });
 
 btnAutoplay.addEventListener('click', toggleAutoplay);
+btnBookmark.addEventListener('click', toggleBookmarkCurrentPage);
+btnTts.addEventListener('click', startOrStopTts);
 
-btnToc.addEventListener('click', () => openDrawer(tocDrawerEl));
-btnCloseToc.addEventListener('click', closeDrawers);
+btnTtsPause.addEventListener('click', () => voiceReader.togglePause());
+btnTtsStop.addEventListener('click', () => voiceReader.stop());
+btnTtsRate.addEventListener('click', () => {
+  ttsRateIdx = (ttsRateIdx + 1) % ttsRates.length;
+  const nextRate = ttsRates[ttsRateIdx];
+  voiceReader.setRate(nextRate);
+  if (voiceReader.speaking) {
+    voiceReader.stop();
+    startOrStopTts();
+  }
+});
+
+btnToc.addEventListener('click', () => {
+  switchDrawerTab('toc');
+  openDrawer(tocDrawerEl);
+});
+
+btnSearchOpen.addEventListener('click', () => {
+  openDrawer(tocDrawerEl);
+  switchDrawerTab('search');
+});
+
+btnCloseToc.addEventListener('click', closeAllOverlays);
+
 btnThumbs.addEventListener('click', () => {
   openDrawer(thumbsDrawerEl);
   const activeThumb = thumbsGridEl.querySelector('.thumb-card.is-active');
   activeThumb?.scrollIntoView({ block: 'center', behavior: 'smooth' });
 });
-btnCloseThumbs.addEventListener('click', closeDrawers);
-drawerBackdropEl.addEventListener('click', closeDrawers);
 
-tocSearchEl.addEventListener('input', (e) => {
-  buildToc(e.target.value);
+btnCloseThumbs.addEventListener('click', closeAllOverlays);
+drawerBackdropEl.addEventListener('click', closeAllOverlays);
+
+tocSearchEl.addEventListener('input', (e) => buildToc(e.target.value));
+fulltextSearchEl.addEventListener('input', (e) => runFullTextSearch(e.target.value));
+
+btnShare.addEventListener('click', openShareModal);
+btnCloseShare.addEventListener('click', closeAllOverlays);
+
+btnCopyUrl.addEventListener('click', async () => {
+  const url = shareUrlInputEl.value;
+  try {
+    await navigator.clipboard.writeText(url);
+    showToast(`Đã sao chép liên kết trang ${state.currentPage}`);
+  } catch {
+    shareUrlInputEl.select();
+    showToast('Đã chọn đường dẫn để sao chép');
+  }
 });
+
+btnDownloadQr.addEventListener('click', () => {
+  downloadQrCanvas(shareQrCanvas, state.currentPage);
+  showToast('Đã tải xuống hình ảnh mã QR');
+});
+
+btnNativeShare.addEventListener('click', async () => {
+  if (typeof navigator.share !== 'function') return;
+  try {
+    await navigator.share({
+      title: `Tập san Thủ Dầu Một 2026 – Trang ${state.currentPage}`,
+      text: sectionTitleEl.textContent,
+      url: window.location.href,
+    });
+  } catch {
+    // user cancelled
+  }
+});
+
+btnShortcuts.addEventListener('click', () => openModal(shortcutsModalEl));
+btnCloseShortcuts.addEventListener('click', closeAllOverlays);
 
 btnTheme.addEventListener('click', () => {
   const html = document.documentElement;
-  const next = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  const current = html.getAttribute('data-theme') || 'light';
+  const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
   html.setAttribute('data-theme', next);
   try {
-    localStorage.setItem('tdm-flipbook-theme', next);
+    localStorage.setItem(STORAGE_KEYS.theme, next);
   } catch {
     // ignore
   }
+  showToast(THEME_LABELS[next]);
 });
+
+btnZen.addEventListener('click', toggleZenMode);
+btnExitZen.addEventListener('click', toggleZenMode);
 
 btnFullscreen.addEventListener('click', async () => {
   try {
@@ -713,22 +1138,21 @@ document.addEventListener('fullscreenchange', () => {
   setTimeout(handleResize, 120);
 });
 
-btnShare.addEventListener('click', async () => {
-  const shareUrl = window.location.href;
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast(`Đã sao chép liên kết trang ${state.currentPage}`);
-      return;
-    }
-  } catch {
-    // fallback below
-  }
-  showToast(`Liên kết trang ${state.currentPage}: ${shareUrl}`);
-});
-
 window.addEventListener('keydown', (e) => {
-  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openDrawer(tocDrawerEl);
+    switchDrawerTab('search');
+    return;
+  }
+
+  if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+    if (e.key === 'Escape') {
+      e.target.blur();
+      closeAllOverlays();
+    }
+    return;
+  }
 
   switch (e.key) {
     case 'ArrowRight':
@@ -762,20 +1186,46 @@ window.addEventListener('keydown', (e) => {
       e.preventDefault();
       setZoom(1);
       break;
+    case '/':
+      e.preventDefault();
+      openDrawer(tocDrawerEl);
+      switchDrawerTab('search');
+      break;
     case 'm':
     case 'M':
+      switchDrawerTab('toc');
       openDrawer(tocDrawerEl);
       break;
     case 'g':
     case 'G':
       openDrawer(thumbsDrawerEl);
       break;
+    case 'b':
+    case 'B':
+      toggleBookmarkCurrentPage();
+      break;
+    case 'v':
+    case 'V':
+      startOrStopTts();
+      break;
+    case 'd':
+    case 'D':
+      btnLayoutMode.click();
+      break;
+    case 'z':
+    case 'Z':
+      toggleZenMode();
+      break;
     case 'f':
     case 'F':
       btnFullscreen.click();
       break;
+    case '?':
+      openModal(shortcutsModalEl);
+      break;
     case 'Escape':
-      closeDrawers();
+      closeAllOverlays();
+      if (document.body.classList.contains('is-zen')) toggleZenMode();
       if (state.zoom > 1) setZoom(1);
       break;
   }
@@ -792,11 +1242,44 @@ function handleResize() {
 
 window.addEventListener('resize', handleResize);
 
-/* ================= BOOTSTRAP ================= */
-async function bootstrap() {
+/* ================= BOOTSTRAP & PWA ================= */
+function registerServiceWorker() {
+  if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+}
+
+function checkResumeBanner(urlPage) {
+  if (urlPage) return;
   try {
-    const savedTheme = localStorage.getItem('tdm-flipbook-theme');
-    if (savedTheme === 'dark' || savedTheme === 'light') {
+    const saved = parseInt(localStorage.getItem(STORAGE_KEYS.lastPage) || '1', 10);
+    if (Number.isFinite(saved) && saved > 2 && saved <= state.totalPages) {
+      resumeTextEl.textContent = `Tiếp tục đọc từ trang ${saved}?`;
+      resumeBannerEl.hidden = false;
+      btnResumeGo.onclick = () => {
+        resumeBannerEl.hidden = true;
+        goToPage(saved, false);
+      };
+      btnResumeDismiss.onclick = () => {
+        resumeBannerEl.hidden = true;
+      };
+      setTimeout(() => {
+        resumeBannerEl.hidden = true;
+      }, 9000);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+async function bootstrap() {
+  registerServiceWorker();
+  loadBookmarks();
+  renderBookmarksList();
+
+  try {
+    const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
+    if (THEMES.includes(savedTheme)) {
       document.documentElement.setAttribute('data-theme', savedTheme);
     }
   } catch {
@@ -826,7 +1309,7 @@ async function bootstrap() {
     state.totalPages = state.pdfDoc.numPages;
 
     loaderBarEl.style.width = '98%';
-    loaderStatusEl.textContent = 'Đang dựng trang sách...';
+    loaderStatusEl.textContent = 'Đang dựng trang sách 3D...';
 
     const firstPage = await state.pdfDoc.getPage(1);
     const vp = firstPage.getViewport({ scale: 1 });
@@ -836,20 +1319,27 @@ async function bootstrap() {
     pageSliderEl.max = String(state.totalPages);
     pageTotalEl.textContent = String(state.totalPages);
 
-    const initialPage = Math.min(state.totalPages, getInitialPageFromUrl());
+    const urlPage = getInitialPageFromUrl();
+    const initialPage = Math.min(state.totalPages, urlPage || 1);
+
     buildThumbnails();
     initPageFlip(initialPage);
-
     await renderAroundPage(initialPage);
 
     loaderBarEl.style.width = '100%';
     loaderEl.classList.add('is-hidden');
 
-    // Brief onboarding hint
+    checkResumeBanner(urlPage);
+
+    // Pre-index text quietly in background after initial paint
+    setTimeout(() => {
+      searchIndex.buildIndex(state.pdfDoc).catch(() => {});
+    }, 2500);
+
     setTimeout(() => {
       gestureHintEl.classList.add('is-visible');
-      setTimeout(() => gestureHintEl.classList.remove('is-visible'), 4600);
-    }, 600);
+      setTimeout(() => gestureHintEl.classList.remove('is-visible'), 5200);
+    }, 700);
   } catch (err) {
     console.error('Không thể tải PDF:', err);
     loaderStatusEl.textContent =

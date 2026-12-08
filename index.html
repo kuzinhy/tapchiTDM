@@ -8,16 +8,30 @@
       name="description"
       content="Ấn phẩm điện tử lật trang Tập san Thủ Dầu Một – Dấu ấn năm 2026 của Ban Chấp hành Đảng bộ Phường Thủ Dầu Một."
     />
+    <meta name="theme-color" content="#1565c0" />
+    <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=Newsreader:ital,opsz,wght@0,6..72,600;1,6..72,500&display=swap"
       rel="stylesheet"
     />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   </head>
   <body>
     <div id="app" class="app-shell">
+      <!-- Ambient Decorative Background -->
+      <div class="ambient-bg" aria-hidden="true">
+        <span class="ambient-orb orb-1"></span>
+        <span class="ambient-orb orb-2"></span>
+        <span class="ambient-orb orb-3"></span>
+      </div>
+
+      <!-- Ultra-thin Top Reading Progress Bar -->
+      <div class="reading-progress" aria-hidden="true">
+        <div id="reading-progress-fill" class="reading-progress-fill"></div>
+      </div>
+
       <!-- Top Bar -->
       <header class="topbar">
         <div class="topbar-left">
@@ -25,15 +39,29 @@
             id="btn-toc"
             class="icon-btn"
             type="button"
-            title="Mục lục (M)"
+            title="Mục lục & Tìm kiếm (M)"
             aria-label="Mở mục lục"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="4" y1="6" x2="20" y2="6" />
-              <line x1="4" y1="12" x2="16" y2="12" />
+              <line x1="4" y1="12" x2="15" y2="12" />
               <line x1="4" y1="18" x2="20" y2="18" />
             </svg>
             <span class="btn-label">Mục lục</span>
+          </button>
+
+          <button
+            id="btn-search-open"
+            class="icon-btn"
+            type="button"
+            title="Tìm kiếm toàn văn trong Tập san (Ctrl+K hoặc /)"
+            aria-label="Tìm kiếm toàn văn"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7.5" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span class="btn-label">Tìm chữ</span>
           </button>
 
           <div class="brand">
@@ -45,17 +73,45 @@
             </div>
             <div class="brand-text">
               <h1 id="book-title">Tập san Thủ Dầu Một – Dấu ấn năm 2026</h1>
-              <p id="book-subtitle">Ban Chấp hành Đảng bộ Phường Thủ Dầu Một</p>
+              <p id="book-subtitle">Ban Chấp hành Đảng bộ Phường Thủ Dầu Một • Ấn phẩm số</p>
             </div>
           </div>
         </div>
 
         <div class="topbar-right">
           <button
+            id="btn-tts"
+            class="icon-btn"
+            type="button"
+            title="Nghe đọc nội dung trang bằng giọng nói (V)"
+            aria-label="Nghe đọc trang"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+              <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3z" />
+              <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z" />
+            </svg>
+            <span class="btn-label">Nghe đọc</span>
+          </button>
+
+          <button
+            id="btn-bookmark"
+            class="icon-btn icon-only"
+            type="button"
+            title="Đánh dấu trang này (B)"
+            aria-label="Đánh dấu trang hiện tại"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+            </svg>
+          </button>
+
+          <button
             id="btn-thumbs"
             class="icon-btn"
             type="button"
-            title="Xem nhanh tất cả trang (G)"
+            title="Xem nhanh tất cả 51 trang (G)"
             aria-label="Xem ảnh thu nhỏ các trang"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -71,48 +127,64 @@
             id="btn-share"
             class="icon-btn"
             type="button"
-            title="Sao chép liên kết trang hiện tại"
-            aria-label="Chia sẻ liên kết trang hiện tại"
+            title="Chia sẻ liên kết & Mã QR trang hiện tại"
+            aria-label="Chia sẻ và tạo mã QR"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="18" cy="5" r="3" />
-              <circle cx="6" cy="12" r="3" />
-              <circle cx="18" cy="19" r="3" />
-              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
-              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z" />
             </svg>
-            <span class="btn-label">Chia sẻ</span>
+            <span class="btn-label">QR / Chia sẻ</span>
           </button>
 
           <a
             id="btn-download"
-            class="icon-btn"
+            class="icon-btn icon-only"
             href="./tap-san-tdm-2026.pdf"
             download="Tap-san-Thu-Dau-Mot-Dau-an-2026.pdf"
-            title="Tải xuống bản PDF gốc"
-            aria-label="Tải xuống bản PDF gốc"
+            title="Tải bản PDF gốc (51 trang)"
+            aria-label="Tải bản PDF gốc"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span class="btn-label">Tải PDF</span>
           </a>
 
+          <!-- Theme Segmented Cycle: Light / Sepia / Dark -->
           <button
             id="btn-theme"
             class="icon-btn icon-only"
             type="button"
-            title="Đổi giao diện Sáng / Tối"
-            aria-label="Đổi giao diện Sáng hoặc Tối"
+            title="Đổi nền đọc: Sáng / Giấy ấm / Tối"
+            aria-label="Đổi chế độ màu nền đọc"
           >
-            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="theme-icon theme-icon-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="4" />
               <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
             </svg>
-            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <svg class="theme-icon theme-icon-sepia" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+            <svg class="theme-icon theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+
+          <button
+            id="btn-zen"
+            class="icon-btn icon-only hide-sm"
+            type="button"
+            title="Chế độ đọc tập trung (Z)"
+            aria-label="Bật chế độ đọc tập trung"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z" />
+              <circle cx="12" cy="12" r="3" />
             </svg>
           </button>
 
@@ -136,8 +208,57 @@
               <line x1="3" y1="21" x2="10" y2="14" />
             </svg>
           </button>
+
+          <button
+            id="btn-shortcuts"
+            class="icon-btn icon-only hide-sm"
+            type="button"
+            title="Phím tắt & Mẹo đọc (?)"
+            aria-label="Xem phím tắt"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </button>
         </div>
       </header>
+
+      <!-- Floating Exit Zen Button -->
+      <button id="btn-exit-zen" class="zen-exit-btn" type="button" title="Thoát chế độ tập trung (Z)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="4 14 10 14 10 20" />
+          <polyline points="20 10 14 10 14 4" />
+          <line x1="14" y1="10" x2="21" y2="3" />
+          <line x1="3" y1="21" x2="10" y2="14" />
+        </svg>
+        <span>Hiện thanh công cụ</span>
+      </button>
+
+      <!-- Resume Reading Banner -->
+      <div id="resume-banner" class="resume-banner" hidden>
+        <span id="resume-text">Tiếp tục đọc từ trang 12?</span>
+        <button id="btn-resume-go" class="resume-action" type="button">Đọc tiếp</button>
+        <button id="btn-resume-dismiss" class="resume-close" type="button" aria-label="Bỏ qua">×</button>
+      </div>
+
+      <!-- Floating TTS Voice Reader Bar -->
+      <div id="tts-bar" class="tts-bar" hidden>
+        <div class="tts-wave" aria-hidden="true">
+          <span></span><span></span><span></span><span></span>
+        </div>
+        <span id="tts-status" class="tts-status">Đang đọc trang 1</span>
+        <button id="btn-tts-pause" class="tts-mini-btn" type="button" title="Tạm dừng / Tiếp tục">
+          Tạm dừng
+        </button>
+        <button id="btn-tts-rate" class="tts-mini-btn" type="button" title="Đổi tốc độ đọc">
+          1.0x
+        </button>
+        <button id="btn-tts-stop" class="tts-mini-btn tts-stop" type="button" title="Dừng đọc">
+          Dừng
+        </button>
+      </div>
 
       <!-- Main Reading Stage -->
       <main id="stage" class="stage">
@@ -155,7 +276,9 @@
 
         <div id="book-viewport" class="book-viewport">
           <div id="zoom-layer" class="zoom-layer">
-            <div id="flipbook-container" class="flipbook-container"></div>
+            <div id="book-frame" class="book-frame">
+              <div id="flipbook-container" class="flipbook-container"></div>
+            </div>
           </div>
         </div>
 
@@ -175,11 +298,12 @@
         <div id="section-pill" class="section-pill" aria-live="polite">
           <span class="section-dot"></span>
           <span id="section-title-text">Bìa trước – Tập san Thủ Dầu Một 2026</span>
+          <span id="reading-pct" class="reading-pct">2%</span>
         </div>
 
         <!-- Hint overlay for first-time readers -->
         <div id="gesture-hint" class="gesture-hint">
-          Kéo góc trang, bấm mũi tên <strong>← →</strong> hoặc dùng nút hai bên để lật sách
+          Kéo góc trang, bấm <strong>← →</strong> để lật sách • Nhấn <strong>/</strong> để tìm chữ trong 51 trang
         </div>
       </main>
 
@@ -262,6 +386,19 @@
             <div class="dock-divider hide-sm" aria-hidden="true"></div>
 
             <button
+              id="btn-layout-mode"
+              class="dock-btn hide-sm"
+              type="button"
+              title="Chuyển chế độ 2 trang mở đôi / 1 trang đơn (D)"
+              aria-label="Đổi chế độ 1 trang hoặc 2 trang"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <line x1="12" y1="4" x2="12" y2="20" />
+              </svg>
+            </button>
+
+            <button
               id="btn-sound"
               class="dock-btn is-active"
               type="button"
@@ -301,17 +438,17 @@
         </div>
       </footer>
 
-      <!-- Backdrop for drawers -->
+      <!-- Backdrop for drawers & modals -->
       <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 
-      <!-- Table of Contents Drawer (Left) -->
-      <aside id="toc-drawer" class="drawer drawer-left" aria-label="Mục lục tập san" aria-hidden="true">
+      <!-- Left Multi-Tab Drawer (TOC / Full-text Search / Bookmarks) -->
+      <aside id="toc-drawer" class="drawer drawer-left" aria-label="Điều hướng tập san" aria-hidden="true">
         <div class="drawer-header">
           <div>
-            <h2>Mục lục Tập san</h2>
-            <p>Thủ Dầu Một – Dấu ấn năm 2026</p>
+            <h2>Tập san Thủ Dầu Một</h2>
+            <p>Dấu ấn năm 2026 • 51 trang</p>
           </div>
-          <button id="btn-close-toc" class="icon-btn icon-only" type="button" aria-label="Đóng mục lục">
+          <button id="btn-close-toc" class="icon-btn icon-only" type="button" aria-label="Đóng bảng điều hướng">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
@@ -319,20 +456,57 @@
           </button>
         </div>
 
-        <div class="drawer-search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input id="toc-search" type="search" placeholder="Tìm bài viết trong mục lục..." autocomplete="off" />
+        <div class="drawer-tabs" role="tablist">
+          <button class="drawer-tab is-active" type="button" role="tab" data-tab="toc" aria-selected="true">
+            Mục lục
+          </button>
+          <button class="drawer-tab" type="button" role="tab" data-tab="search" aria-selected="false">
+            Tìm toàn văn
+          </button>
+          <button class="drawer-tab" type="button" role="tab" data-tab="bookmarks" aria-selected="false">
+            Đánh dấu <span id="bookmark-count" class="tab-badge">0</span>
+          </button>
         </div>
 
-        <nav id="toc-list" class="toc-list"></nav>
+        <!-- Tab 1: TOC -->
+        <div id="panel-toc" class="drawer-panel is-active">
+          <div class="drawer-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input id="toc-search" type="search" placeholder="Lọc nhanh tên bài viết..." autocomplete="off" />
+          </div>
+          <nav id="toc-list" class="toc-list"></nav>
+        </div>
+
+        <!-- Tab 2: Full-text PDF Search -->
+        <div id="panel-search" class="drawer-panel">
+          <div class="drawer-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              id="fulltext-search"
+              type="search"
+              placeholder="Gõ từ khóa trong 51 trang (có hoặc không dấu)..."
+              autocomplete="off"
+            />
+          </div>
+          <div id="search-status" class="search-status">Nhập tối thiểu 2 ký tự để tìm trong toàn bộ Tập san.</div>
+          <div id="search-results" class="search-results"></div>
+        </div>
+
+        <!-- Tab 3: Bookmarks -->
+        <div id="panel-bookmarks" class="drawer-panel">
+          <div id="bookmarks-list" class="bookmarks-list"></div>
+        </div>
 
         <div class="drawer-footer">
           <div class="editorial-note">
             <strong>Ban Chấp hành Đảng bộ Phường Thủ Dầu Một</strong>
-            <span>Lưu hành nội bộ • 51 trang</span>
+            <span>Chỉ đạo nội dung: Đ/c Nguyễn Thu Cúc • Lưu hành nội bộ</span>
           </div>
         </div>
       </aside>
@@ -354,9 +528,75 @@
         <div id="thumbs-grid" class="thumbs-grid"></div>
       </aside>
 
+      <!-- Share & QR Modal -->
+      <div id="share-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-modal-title" hidden>
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h3 id="share-modal-title">Chia sẻ trang Tập san</h3>
+              <p id="share-modal-sub">Quét mã QR để mở trực tiếp trang này trên điện thoại</p>
+            </div>
+            <button id="btn-close-share" class="icon-btn icon-only" type="button" aria-label="Đóng hộp thoại chia sẻ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="qr-box">
+            <canvas id="share-qr-canvas"></canvas>
+            <span id="share-qr-caption" class="qr-caption">Trang 1 • Tập san Thủ Dầu Một 2026</span>
+          </div>
+
+          <div class="share-url-row">
+            <input id="share-url-input" type="text" readonly aria-label="Đường dẫn trang hiện tại" />
+            <button id="btn-copy-url" class="primary-btn" type="button">Sao chép</button>
+          </div>
+
+          <div class="share-actions">
+            <button id="btn-download-qr" class="secondary-btn" type="button">Tải ảnh QR (.png)</button>
+            <button id="btn-native-share" class="secondary-btn" type="button" hidden>Chia sẻ nhanh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Keyboard Shortcuts Modal -->
+      <div id="shortcuts-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" hidden>
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <h3 id="shortcuts-title">Phím tắt & Tính năng thông minh</h3>
+              <p>Đọc Tập san nhanh và thuận tiện hơn trên máy tính</p>
+            </div>
+            <button id="btn-close-shortcuts" class="icon-btn icon-only" type="button" aria-label="Đóng">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <line x1="18" y1="6" x2="6" y2="18" />
+                <line x1="6" y1="6" x2="18" y2="18" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="shortcuts-grid">
+            <div class="shortcut-row"><span>Lật trang trước / sau</span><kbd>←</kbd> <kbd>→</kbd></div>
+            <div class="shortcut-row"><span>Về bìa đầu / bìa cuối</span><kbd>Home</kbd> <kbd>End</kbd></div>
+            <div class="shortcut-row"><span>Phóng to / Thu nhỏ / 100%</span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd></div>
+            <div class="shortcut-row"><span>Tìm kiếm toàn văn PDF</span><kbd>/</kbd></div>
+            <div class="shortcut-row"><span>Mở Mục lục</span><kbd>M</kbd></div>
+            <div class="shortcut-row"><span>Xem lưới 51 trang</span><kbd>G</kbd></div>
+            <div class="shortcut-row"><span>Nghe đọc giọng nói</span><kbd>V</kbd></div>
+            <div class="shortcut-row"><span>Đánh dấu trang hiện tại</span><kbd>B</kbd></div>
+            <div class="shortcut-row"><span>Đổi 2 trang / 1 trang</span><kbd>D</kbd></div>
+            <div class="shortcut-row"><span>Chế độ tập trung (Zen)</span><kbd>Z</kbd></div>
+            <div class="shortcut-row"><span>Toàn màn hình</span><kbd>F</kbd></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Loading Overlay -->
       <div id="loader" class="loader-overlay">
         <div class="loader-card">
+          <div class="loader-emblem">PHƯỜNG THỦ DẦU MỘT</div>
           <div class="loader-book" aria-hidden="true">
             <div class="loader-page"></div>
             <div class="loader-page"></div>
@@ -367,7 +607,7 @@
           <div class="progress-track">
             <div id="loader-bar" class="progress-bar"></div>
           </div>
-          <p id="loader-status" class="loader-status">Đang tải ấn phẩm...</p>
+          <p id="loader-status" class="loader-status">Đang tải ấn phẩm điện tử...</p>
         </div>
       </div>
 

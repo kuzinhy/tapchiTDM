@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "page-flip": "^2.0.7",
-    "pdfjs-dist": "^4.10.38"
+    "pdfjs-dist": "^4.10.38",
+    "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "vite": "^6.2.0"

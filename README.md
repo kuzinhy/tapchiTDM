@@ -1,16 +1,18 @@
 # Tập san Thủ Dầu Một – Dấu ấn năm 2026 (Sách lật trang điện tử)
 
-Website đọc sách lật trang điện tử (Flipbook) giới thiệu ấn phẩm **Tập san “Thủ Dầu Một – Dấu ấn năm 2026”** của **Ban Chấp hành Đảng bộ Phường Thủ Dầu Một** (51 trang).
+Website đọc sách lật trang điện tử (Digital Flipbook) giới thiệu ấn phẩm **Tập san “Thủ Dầu Một – Dấu ấn năm 2026”** của **Ban Chấp hành Đảng bộ Phường Thủ Dầu Một** (51 trang).
 
-## Tính năng chính
+**Xem trực tuyến:** https://kuzinhy.github.io/tapchiTDM/
 
-- **Hiệu ứng lật trang chân thực** (bìa cứng, trang mềm, đổ bóng gáy sách, kéo góc trang bằng chuột hoặc vuốt trên điện thoại).
-- **Tự động thích ứng màn hình**: 2 trang mở đôi trên máy tính và 1 trang dọc trên điện thoại.
-- **Mục lục tương tác 15 bài viết** kèm tìm kiếm nhanh, nhảy trực tiếp đến từng chuyên mục.
-- **Xem nhanh ảnh thu nhỏ (Thumbnails)** toàn bộ 51 trang.
-- **Phóng to / thu nhỏ (Zoom 100% – 240%)** kết hợp kéo di chuyển để đọc rõ chữ và hình ảnh.
-- **Âm thanh lật giấy** (bật/tắt tùy chọn), **Tự động lật trang**, **Chế độ Sáng / Tối**, **Toàn màn hình**.
-- **Chia sẻ liên kết trực tiếp tới từng trang** (`?page=16`) và **Tải bản PDF gốc**.
+## Điểm nổi bật về giao diện & công nghệ
+
+- **Giao diện hiện đại (Liquid Glass + Ambient Lighting):** 3 không gian đọc **Sáng xanh thanh lịch • Giấy ấm dịu mắt (Sepia) • Đêm sâu tập trung (Dark)**, thanh tiến độ đọc siêu mảnh, hiệu ứng chồng trang giấy 3D hai bên rìa sách và chế độ đọc tập trung **Zen Mode** (`Z`).
+- **Hiệu ứng lật trang chân thực (`StPageFlip` + `PDF.js`):** Bìa cứng, trang mềm, đổ bóng gáy sách, tự động nâng độ nét **Ultra-HD** khi phóng to (`>= 150%`), chuyển đổi linh hoạt giữa **2 trang mở đôi** và **1 trang phóng lớn** (`D`).
+- **Tìm kiếm toàn văn trong 51 trang PDF (`Ctrl+K` hoặc `/`):** Lập chỉ mục văn bản trực tiếp trên trình duyệt, hỗ trợ tìm tiếng Việt có dấu và không dấu, hiển thị đoạn trích ngữ cảnh và nhảy thẳng tới trang chứa từ khóa.
+- **Nghe đọc trang bằng giọng nói (`V`):** Ứng dụng Web Speech API tiếng Việt (`vi-VN`), cho phép tạm dừng/tiếp tục và chỉnh tốc độ đọc (`0.85x / 1.0x / 1.25x`).
+- **Chia sẻ thông minh & Mã QR tức thì:** Tự động sinh mã QR cho đúng trang đang mở (`?page=N`), hỗ trợ tải ảnh QR `.png` và chia sẻ nhanh qua Web Share API trên điện thoại.
+- **Đánh dấu trang (`B`) & Ghi nhớ vị trí đọc:** Lưu các trang yêu thích và tự động gợi ý tiếp tục đọc ở trang đang xem dở.
+- **Cài đặt như ứng dụng (PWA):** Hỗ trợ `manifest.webmanifest` và Service Worker để thêm vào màn hình chính điện thoại.
 
 ## Chạy cục bộ
 
@@ -25,7 +27,3 @@ npm run dev
 npm run build
 npm run preview
 ```
-
-## Triển khai tự động trên GitHub Pages
-
-Kho mã nguồn đã tích hợp sẵn GitHub Actions workflow tại `.github/workflows/deploy.yml`. Chỉ cần bật **Settings → Pages → Source: GitHub Actions** trên GitHub để tự động xuất bản mỗi khi đẩy code lên nhánh `main`.
