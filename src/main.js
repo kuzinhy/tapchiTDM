@@ -145,11 +145,7 @@ const voiceReader = new VoiceReader({
   onPageEnded: (finishedPage) => {
     // Auto-advance to the next readable page like a real audiobook
     if (finishedPage < state.totalPages) {
-      let nextPage = finishedPage + 1;
-      // Skip image-only pages (38, 49) seamlessly
-      while (nextPage < state.totalPages && !voiceReader.hasStudioAudio(nextPage) && (nextPage === 38 || nextPage === 49)) {
-        nextPage++;
-      }
+      const nextPage = finishedPage + 1;
       if (nextPage <= state.totalPages) {
         goToPage(nextPage, true);
         setTimeout(() => {
