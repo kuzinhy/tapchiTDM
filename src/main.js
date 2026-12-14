@@ -7,6 +7,7 @@ import { playPageFlipSound } from './sound.js';
 import { PdfSearchIndex } from './search.js';
 import { VoiceReader } from './tts.js';
 import { renderShareQr, downloadQrCanvas } from './share.js';
+import { TimelineView } from './timeline.js';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -58,6 +59,8 @@ const btnSound = document.getElementById('btn-sound');
 const btnAutoplay = document.getElementById('btn-autoplay');
 const btnTheme = document.getElementById('btn-theme');
 const btnZen = document.getElementById('btn-zen');
+const btnTimeline = document.getElementById('btn-timeline');
+const timelineViewEl = document.getElementById('timeline-view');
 const btnExitZen = document.getElementById('btn-exit-zen');
 const btnFullscreen = document.getElementById('btn-fullscreen');
 const btnShare = document.getElementById('btn-share');
@@ -1241,16 +1244,39 @@ window.addEventListener('keydown', (e) => {
     case 'F':
       btnFullscreen.click();
       break;
+    case 't':
+    case 'T':
+      if (timelineView) timelineView.toggle();
+      break;
     case '?':
       openModal(shortcutsModalEl);
       break;
     case 'Escape':
+      if (timelineView && timelineView.isOpen) {
+        timelineView.close();
+        break;
+      }
       closeAllOverlays();
       if (document.body.classList.contains('is-zen')) toggleZenMode();
       if (state.zoom > 1) setZoom(1);
       break;
   }
 });
+
+const timelineView = new TimelineView(timelineViewEl, {
+  onClose: () => {
+    if (btnTimeline) btnTimeline.classList.remove('is-active');
+  },
+  onShowToast: showToast,
+});
+
+if (btnTimeline) {
+  btnTimeline.addEventListener('click', () => {
+    closeAllOverlays();
+    timelineView.toggle();
+    btnTimeline.classList.toggle('is-active', timelineView.isOpen);
+  });
+}
 
 function handleResize() {
   if (!state.pdfDoc) return;
@@ -1351,6 +1377,12 @@ async function bootstrap() {
     loaderEl.classList.add('is-hidden');
 
     checkResumeBanner(urlPage);
+
+    const viewParam = new URLSearchParams(window.location.search).get('view');
+    if (viewParam === 'timeline' || window.location.hash === '#timeline') {
+      timelineView.open();
+      if (btnTimeline) btnTimeline.classList.add('is-active');
+    }
 
     // Pre-index text quietly in background after initial paint
     setTimeout(() => {
